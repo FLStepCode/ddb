@@ -1,0 +1,88 @@
+name: bd-klt-t2
+
+x-postgres: &postgres
+  image: postgres:17-bookworm
+  environment:
+    POSTGRES_DB: bd_klt
+    POSTGRES_USER: bd_admin
+    POSTGRES_PASSWORD: bd_klt_admin_demo
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bd_admin -d bd_klt"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+    start_period: 5s
+  networks:
+    - bd-klt
+
+services:
+  hq:
+    <<: *postgres
+    command: ["postgres", "-c", "config_file=/etc/bd-klt/postgresql.conf"]
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - hq-data:/var/lib/postgresql/data
+      - ./config/hq.conf:/etc/bd-klt/postgresql.conf:ro
+      - ./config/pg_hba.conf:/etc/bd-klt/pg_hba.conf:ro
+      - ./sql/01_create_tables.sql:/docker-entrypoint-initdb.d/01_create_tables.sql:ro
+      - ./sql/02_replication_schema.sql:/docker-entrypoint-initdb.d/02_replication_schema.sql:ro
+      - ./sql/03_seed_hq.sql:/docker-entrypoint-initdb.d/03_seed_hq.sql:ro
+      - ./sql/04_publish_hq.sql:/docker-entrypoint-initdb.d/04_publish_hq.sql:ro
+
+  region-moscow:
+    <<: *postgres
+    command: ["postgres", "-c", "config_file=/etc/bd-klt/postgresql.conf"]
+    depends_on:
+      hq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - moscow-data:/var/lib/postgresql/data
+      - ./config/region.conf:/etc/bd-klt/postgresql.conf:ro
+      - ./config/pg_hba.conf:/etc/bd-klt/pg_hba.conf:ro
+      - ./sql/01_create_tables.sql:/docker-entrypoint-initdb.d/01_create_tables.sql:ro
+      - ./sql/03_region_reader.sql:/docker-entrypoint-initdb.d/03_region_reader.sql:ro
+      - ./sql/04_subscribe_moscow.sql:/docker-entrypoint-initdb.d/04_subscribe_moscow.sql:ro
+
+  region-novosibirsk:
+    <<: *postgres
+    command: ["postgres", "-c", "config_file=/etc/bd-klt/postgresql.conf"]
+    depends_on:
+      hq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:55434:5432"
+    volumes:
+      - novosibirsk-data:/var/lib/postgresql/data
+      - ./config/region.conf:/etc/bd-klt/postgresql.conf:ro
+      - ./config/pg_hba.conf:/etc/bd-klt/pg_hba.conf:ro
+      - ./sql/01_create_tables.sql:/docker-entrypoint-initdb.d/01_create_tables.sql:ro
+      - ./sql/03_region_reader.sql:/docker-entrypoint-initdb.d/03_region_reader.sql:ro
+      - ./sql/04_subscribe_novosibirsk.sql:/docker-entrypoint-initdb.d/04_subscribe_novosibirsk.sql:ro
+
+  setup-order-execution:
+    image: postgres:17-bookworm
+    entrypoint: ["/bin/sh", "/setup/setup_order_execution.sh"]
+    environment:
+      PGPASSWORD: bd_klt_admin_demo
+    depends_on:
+      hq:
+        condition: service_healthy
+      region-moscow:
+        condition: service_healthy
+      region-novosibirsk:
+        condition: service_healthy
+    networks:
+      - bd-klt
+    volumes:
+      - ./sql:/setup:ro
+
+networks:
+  bd-klt:
+
+volumes:
+  hq-data:
+  moscow-data:
+  novosibirsk-data:
