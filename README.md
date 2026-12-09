@@ -389,3 +389,45 @@ docker compose stop
 ```
 
 Для чтения данных региона используй роль `bd_reader`. Команды сценария выполняются учебной ролью `bd_admin`.
+
+## Т‑3. Редактор покупателей
+
+Запустите стенд по разделу 1. В каталоге репозитория один раз создайте роль на HQ и задайте ей пароль в интерактивном запросе psql.
+
+```bash
+docker compose exec -T hq psql -v ON_ERROR_STOP=1 -U bd_admin -d bd_klt < app/customer_editor.sql
+docker compose exec hq psql -U bd_admin -d bd_klt -c '\password customer_editor'
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r app/requirements.txt
+export DATABASE_URL='postgresql://customer_editor@127.0.0.1:55432/bd_klt'
+read -rs -p 'Пароль customer_editor: ' PGPASSWORD
+export PGPASSWORD
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Откройте http://127.0.0.1:8000 в браузере. [Модель, эскизы экранов и контрольные примеры](app/design.md).
+
+### Удалённый стенд Т‑3
+
+| Машина | Адрес в сети стенда | Назначение |
+|---|---|---|
+| db-timur-1 | 10.110.3.35 | HQ, PostgreSQL и сервис `bd-klt-editor` |
+| db-timur-2 | 10.110.3.126 | Московский регион |
+| db-timur-3 | 10.110.3.110 | Новосибирский регион |
+
+Чтобы открыть редактор, запустите туннель и оставьте терминал открытым:
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18000:127.0.0.1:8000 debian@10.210.3.32
+```
+
+Перейдите по адресу http://127.0.0.1:18000. Сервис работает на HQ под системной учётной записью `customer_editor` и подключается к локальной базе через Unix-сокет. PostgreSQL передаёт изменения между машинами по внутренней сети.
+
+Для проверки служб и подписки московского узла:
+
+```bash
+ssh debian@10.210.3.32 'systemctl is-active bd-klt-editor postgresql@17-main'
+ssh -J debian@10.210.3.32 debian@10.110.3.126 \
+  "sudo -u postgres psql -d bd_klt -c 'SELECT subname, pid, latest_end_time FROM pg_stat_subscription'"
+```

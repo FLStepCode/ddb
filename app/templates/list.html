@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block content %}
+<h1>Покупатели</h1><a href="/customers/new">Добавить покупателя</a>
+<form><label>Поиск по ФИО или email<input name="q" value="{{ q }}"></label><button>Найти</button></form>
+<table><thead><tr><th>ФИО</th><th>Email</th></tr></thead><tbody>
+{% for c in customers %}<tr><td><a href="/customers/{{ c.customer_id }}">{{ c.surname }} {{ c.name }} {{ c.patronym or '' }}</a></td><td>{{ c.email }}</td></tr>
+{% else %}<tr><td colspan="2">Покупатели не найдены</td></tr>{% endfor %}
+</tbody></table>{% endblock %}
